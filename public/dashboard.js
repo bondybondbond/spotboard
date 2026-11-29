@@ -832,7 +832,12 @@ function createTabBtn(id, emoji, name, count, isActive, hasKebab) {
   }
 
   btn.addEventListener('click', () => setActiveBoard(id));
-  btn.addEventListener('dragenter', e => { e.preventDefault(); btn.classList.add('drag-over'); });
+  // #252: Chrome leaves a half-hidden tab where it is on keyboard focus, which cuts off its focus ring.
+  // Keyboard-focused buttons only (the rename field always matches :focus-visible), so a mouse never shifts the strip.
+  btn.addEventListener('focusin', e => {
+    if (e.target.matches('button:focus-visible')) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  btn.addEventListener('dragenter',e => { e.preventDefault(); btn.classList.add('drag-over'); });
   btn.addEventListener('dragover', e => { e.preventDefault(); });
   btn.addEventListener('dragleave', e => { if (!btn.contains(e.relatedTarget)) btn.classList.remove('drag-over'); });
   btn.addEventListener('drop', e => { btn.classList.remove('drag-over'); handleTabDrop(e, id); });
