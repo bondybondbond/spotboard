@@ -748,6 +748,7 @@ async function applyReorder(cardId, viewId, targetIndex) {
 
   await saveCardOrder({ ...cardOrderCache, [orderKey(viewId)]: without });
   reorderGridDom(grid, viewId);
+  syncAllCardTopButtons(grid); // #251: a moved card is back at its top
 
   if (window.GA4 && window.GA4.sendEvent) {
     window.GA4.sendEvent('card_reordered', {
@@ -982,6 +983,7 @@ function applyViewControls() {
   }
 
   updateViewPillHighlights();
+  syncAllCardTopButtons(grid); // #251: this pass hides and moves cards
 }
 
 function updateViewPillHighlights() {
@@ -2538,6 +2540,9 @@ function showCategoryPickerOverlay(container, { clearContainer = true, showCance
         <div class="component-content">
           ${cleanupDuplicates(component.html_cache) || '<div class="card-empty-placeholder"><div style="font-size: 18px; margin-bottom: 8px;">📭</div><div style="font-weight: 600; margin-bottom: 4px;">No content yet</div><div style="font-size: 13px;">Click "Refresh All" to fetch latest content</div>' + (component.lastOutcome !== 'failed' && shouldOfferRecapture(component) ? RECAPTURE_BUTTON_HTML : '') + '</div>'}
         </div>
+        <button type="button" class="card-top-btn" title="Back to top" aria-label="Back to top" hidden>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13.5V3M3.5 7.5 8 3l4.5 4.5"/></svg>
+        </button>
       `;
 
       card.querySelector('.editable-title').textContent = component.customLabel || component.name || 'Unnamed';
@@ -2545,6 +2550,7 @@ function showCategoryPickerOverlay(container, { clearContainer = true, showCance
       // Fix relative URLs to absolute
       const contentDiv = card.querySelector('.component-content');
       finishCardContent(card, component); // fixRelativeUrls + cursor styles + #103 list format
+      wireCardTopButton(card);
       if (contentDiv && component.url) {
         // GA4: Track component clicks (when user clicks card content to visit source)
         contentDiv.addEventListener('click', (e) => {
@@ -3148,6 +3154,39 @@ function finishCardContent(card, component) {
   const hint = card.querySelector('.card-menu-hint')
   if (hint) hint.hidden = listable
   card.querySelectorAll('.card-menu-seg-format [role="radio"]').forEach(b => { b.disabled = !listable })
+  syncCardTopButton(card) // #251: new content may have moved or clamped the scroll position
+}
+
+// #251: back-to-top button. Appears once the content is more than 24px down, then stays until it is
+// really back at the top. Derived from scrollTop every time; nothing is stored.
+function syncCardTopButton(card) {
+  const content = card.querySelector('.component-content')
+  const btn = card.querySelector('.card-top-btn')
+  if (!content || !btn) return
+  const show = content.scrollTop >= (btn.hidden ? 25 : 1)
+  // Hiding a focused button would drop keyboard focus to the page; ⋯ sits just before the content in Tab order
+  if (!show && document.activeElement === btn) card.querySelector('.card-menu-btn')?.focus({ preventScroll: true })
+  btn.hidden = !show
+  content.classList.toggle('has-top-btn', show)
+  if (!show) return
+  btn.style.right = `${content.offsetWidth - content.clientWidth + 8}px`
+  btn.style.bottom = `${content.offsetHeight - content.clientHeight + 10}px`
+}
+
+// Chrome resets a card's scroll position when it is hidden or moved in the grid, with no scroll event
+function syncAllCardTopButtons(grid) {
+  grid.querySelectorAll('.component-card[data-card-id]').forEach(syncCardTopButton)
+}
+
+function wireCardTopButton(card) {
+  const content = card.querySelector('.component-content')
+  const btn = card.querySelector('.card-top-btn')
+  if (!content || !btn) return
+  content.addEventListener('scroll', () => syncCardTopButton(card), { passive: true })
+  btn.addEventListener('click', () => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+    content.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+  })
 }
 
 // Read-then-spread write (CLAUDE.md: never a partial write). 'off' removes the field so
@@ -3271,6 +3310,7 @@ function wireCardMenu(card, component) {
     component.cardSize = newSize
     card.classList.remove(...cardSizes().map(s => `size-${s}`))
     card.classList.add(`size-${newSize}`)
+    syncCardTopButton(card) // #251: a resize can clamp the scroll position or move the scrollbars
     markChecked(sizeGroup, choice)
     // The card changes shape under a fixed-position menu, so close it. e.detail is 0 for a keyboard pick:
     // only then scroll to the moved card; a mouse pick leaves the page where it is.

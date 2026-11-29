@@ -914,7 +914,34 @@
       margin: var(--content-inset-top) var(--content-inset) var(--content-inset);
       border-radius: var(--content-radius);
       box-shadow: var(--content-shadow);
+      isolation: isolate; /* #251: a captured z-index stays inside the well, under the back-to-top button */
     }
+    /* #251: room under the last row, so the button never permanently covers it */
+    .component-content.has-top-btn { padding-bottom: 50px; }
+    /* #251: back to top. A sibling of .component-content, so it does not scroll away; JS clears the scrollbars */
+    .card-top-btn {
+      position: absolute;
+      right: 24px;
+      bottom: 10px;
+      z-index: 2;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--menu-hover-frame);
+      border-radius: 50%;
+      background: var(--surface-menu);
+      color: var(--iconbtn-ink);
+      box-shadow: 0 2px 8px var(--card-shadow-hover);
+      cursor: pointer;
+    }
+    .card-top-btn[hidden] { display: none; }
+    .card-top-btn:hover {
+      border-color: var(--iconbtn-ink);
+      background-image: linear-gradient(var(--menu-hover-bg), var(--menu-hover-bg));
+    }
+    .card-top-btn:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
     /* ===== #22 C-lite: captured content goes dark (DARK THEME ONLY) =====
        Two selector paths below — explicit toggle + first-load system-dark. KEEP IN SYNC.
        Captured SVG charts (Kalshi etc.) are NOT recoloured: natural chart colours
