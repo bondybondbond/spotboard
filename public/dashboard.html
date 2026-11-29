@@ -26,7 +26,7 @@
       --bg-page: #e3f2fd;
       --surface-card: #ffffff;
       --surface-raised: #EEEEEE;      /* card header strip */
-      --surface-menu: #ffffff;        /* dropdowns, pickers, resize menu, modals-in-scope */
+      --surface-menu: #ffffff;        /* dropdowns, pickers, card menu, modals-in-scope */
       --surface-inset: #f8f9fa;       /* empty-state cards, favicon chips */
       --menu-hover-bg: rgba(0,0,0,0.12);   /* #236: card ⋯ menu row hover fill, 1.32:1 on --surface-menu */
       --menu-hover-frame: #8a8a8a;         /* #236: card ⋯ menu row hover frame, 3.45:1 on --surface-menu */
@@ -356,7 +356,7 @@
       flex-direction: column;
       max-height: 100%; /* Fill grid cell */
       overflow: hidden; /* Card clips at boundary - content div handles scrolling */
-      position: relative; /* For floating resize button */
+      position: relative;
 
       /* Default: 1x1 */
       grid-column: span 1;
@@ -575,6 +575,7 @@
       border-radius: 8px;
       overflow: hidden;
     }
+    .card-menu-seg ~ .card-menu-label { margin-top: 8px; }   /* #250: second row (Card size) */
     .card-menu-seg button {
       flex: 1;
       background: none;
@@ -611,6 +612,15 @@
       color: inherit;
       font-weight: normal;
     }
+    /* #250: size picture beside the number. Declared after .card-menu-seg button so the smaller text wins. */
+    .card-menu-seg-size button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 12px;
+    }
+    .card-menu-seg-size svg { flex-shrink: 0; }
     .card-menu-url {
       display: -webkit-box;
       -webkit-line-clamp: 3;
@@ -888,114 +898,6 @@
       grid-row: span 2;
     }
 
-    /* ===== RESIZE BUTTON (Bottom-Right Corner) ===== */
-    .card-resize-btn {
-      position: absolute;
-      bottom: 8px; /* Tight to card edge */
-      right: 8px; /* Tight to card edge */
-      background: var(--surface-menu);
-      border: 1px solid var(--border-hairline);
-      border-radius: 4px;
-      padding: 4px 8px;
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--accent-strong);   /* #240: --accent (#667eea) was 3.66:1 on white at 11px; --accent-strong is #4F46E5 light, same as --accent in dark */
-      cursor: pointer;
-      z-index: 10;
-      opacity: 1.0; /* Fully solid - maximum visibility */
-      transition: all 0.2s ease;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      box-shadow: 0 1px 3px var(--card-shadow);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .card-resize-btn:hover {
-      opacity: 1;
-      box-shadow: 0 2px 6px var(--card-shadow-hover);
-      transform: scale(1.05);
-    }
-
-    /* Resize menu flyout */
-    .resize-menu {
-      position: absolute;
-      bottom: 32px; /* Above button */
-      right: 8px;
-      background: var(--surface-menu);
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      box-shadow: 0 4px 12px var(--card-shadow-hover);
-      z-index: 100;
-      min-width: 100px;
-      display: none;
-    }
-
-    .resize-menu.active {
-      display: block;
-    }
-
-    .resize-menu-option {
-      padding: 8px 12px;
-      cursor: pointer;
-      font-size: 13px;
-      color: var(--text-primary);
-      border-bottom: 1px solid var(--border-subtle);
-      transition: background 0.15s;
-    }
-
-    .resize-menu-option:last-child {
-      border-bottom: none;
-    }
-
-    /* #239: #236 hover pair. The active (selected) row keeps its own fill (declared below) and shows the frame only. */
-    .resize-menu-option:hover {
-      background: var(--menu-hover-bg);
-      outline: 1px solid var(--menu-hover-frame);
-      outline-offset: -1px;
-    }
-
-    .resize-menu-option.active {
-      background: #D1FFD1; /* Light green fill */
-      color: #2d7a2d; /* Darker green text for contrast */
-      font-weight: 600;
-    }
-
-    .resize-menu-option.active::after {
-      content: ' ✓';
-      float: right;
-    }
-    
-    /* ===== GRID SIZE ICONS - Linear Gradient Approach ===== */
-    .size-icon {
-      display: inline-block;
-      width: 20px;
-      height: 20px;
-      border-radius: 2px;
-      vertical-align: middle;
-      flex-shrink: 0;
-    }
-
-    /* Menu option layout */
-    .resize-menu-option {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    /* Hover & active states for icons */
-    .resize-menu-option:hover .size-icon {
-      filter: brightness(0.95);
-    }
-    .resize-menu-option.active .size-icon {
-      filter: brightness(1.05);
-      box-shadow: 0 0 0 2px var(--accent);
-    }
-    .card-resize-btn:hover .size-icon {
-      transform: scale(1.1);
-      transition: transform 0.15s ease;
-    }
-    
     /* #22: captured-content well — layout moved here from an inline style on the
        wrapper in renderComponent. --surface-content is #ffffff in BOTH themes;
        text/link colour is left at the UA default (not tokenised) so the evidence

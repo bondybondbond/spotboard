@@ -2511,10 +2511,14 @@ function showCategoryPickerOverlay(container, { clearContainer = true, showCance
               </button>
               <div class="card-menu" id="card-menu-${component.id}" role="group" aria-label="Card options" hidden>
                 <div class="card-menu-label" id="list-format-label-${component.id}">List format</div>
-                <div class="card-menu-seg" role="radiogroup" aria-labelledby="list-format-label-${component.id}">
+                <div class="card-menu-seg card-menu-seg-format" role="radiogroup" aria-labelledby="list-format-label-${component.id}">
                   ${['off', 'bullets', 'numbered'].map(f => `<button type="button" role="radio" data-format="${f}" tabindex="${normalisedListFormat(component) === f ? 0 : -1}" aria-checked="${normalisedListFormat(component) === f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}
                 </div>
                 <div class="card-menu-hint" hidden>No list found in this card</div>
+                <div class="card-menu-label" id="card-size-label-${component.id}">Card size</div>
+                <div class="card-menu-seg card-menu-seg-size" role="radiogroup" aria-labelledby="card-size-label-${component.id}">
+                  ${cardSizes().map(s =>`<button type="button" role="radio" data-size="${s}" tabindex="${normalisedCardSize(component) === s ? 0 : -1}" aria-checked="${normalisedCardSize(component) === s}">${cardSizeIcon(s)}${s.replace('x', '×')}</button>`).join('')}
+                </div>
                 <div class="card-menu-actions">
                   <button type="button" class="card-menu-action card-menu-pause">${component.refreshPaused ? 'Resume refresh' : 'Pause refresh'}</button>
                   <button type="button" class="card-menu-action card-menu-delete">Delete card</button>
@@ -2986,103 +2990,6 @@ function showCategoryPickerOverlay(container, { clearContainer = true, showCance
         });
       }
 
-      // ===== CARD RESIZE LOGIC =====
-      
-      // SVG icon helper for 2×2 grid preview
-      function getSizeIconSVG(size) {
-        const fills = {
-          '1x1': ['#667eea', '#e0e0e0', '#e0e0e0', '#e0e0e0'],
-          '2x1': ['#667eea', '#667eea', '#e0e0e0', '#e0e0e0'],
-          '1x2': ['#667eea', '#e0e0e0', '#667eea', '#e0e0e0'],
-          '2x2': ['#667eea', '#667eea', '#667eea', '#667eea']
-        };
-        const c = fills[size] || fills['1x1'];
-        const stroke = (f) => f === '#667eea' ? '#5a6fd8' : '#b0b0b0';
-        return `<svg class="size-icon" width="20" height="20" viewBox="0 0 20 20">
-          <rect x="1" y="1" width="8" height="8" rx="1" fill="${c[0]}" stroke="${stroke(c[0])}" stroke-width="0.5"/>
-          <rect x="11" y="1" width="8" height="8" rx="1" fill="${c[1]}" stroke="${stroke(c[1])}" stroke-width="0.5"/>
-          <rect x="1" y="11" width="8" height="8" rx="1" fill="${c[2]}" stroke="${stroke(c[2])}" stroke-width="0.5"/>
-          <rect x="11" y="11" width="8" height="8" rx="1" fill="${c[3]}" stroke="${stroke(c[3])}" stroke-width="0.5"/>
-        </svg>`;
-      }
-
-      // Add resize button and menu
-      const resizeButton = document.createElement('button');
-      resizeButton.className = 'card-resize-btn';
-      resizeButton.innerHTML = `${getSizeIconSVG(cardSize)}<span>${cardSize}</span>`;
-      resizeButton.title = 'Change card size';
-
-      const resizeMenu = document.createElement('div');
-      resizeMenu.className = 'resize-menu';
-      resizeMenu.innerHTML = `
-        <div class="resize-menu-option ${cardSize === '1x1' ? 'active' : ''}" data-size="1x1">
-          ${getSizeIconSVG('1x1')}<span>1×1</span>
-        </div>
-        <div class="resize-menu-option ${cardSize === '2x1' ? 'active' : ''}" data-size="2x1">
-          ${getSizeIconSVG('2x1')}<span>2×1</span>
-        </div>
-        <div class="resize-menu-option ${cardSize === '1x2' ? 'active' : ''}" data-size="1x2">
-          ${getSizeIconSVG('1x2')}<span>1×2</span>
-        </div>
-        <div class="resize-menu-option ${cardSize === '2x2' ? 'active' : ''}" data-size="2x2">
-          ${getSizeIconSVG('2x2')}<span>2×2</span>
-        </div>
-      `;
-
-      card.appendChild(resizeButton);
-      card.appendChild(resizeMenu);
-
-      // Toggle menu on button click
-      resizeButton.addEventListener('click', (e) => {
-        e.stopPropagation();
-        resizeMenu.classList.toggle('active');
-      });
-
-      // Close menu when clicking outside
-      document.addEventListener('click', (e) => {
-        if (!resizeButton.contains(e.target) && !resizeMenu.contains(e.target)) {
-          resizeMenu.classList.remove('active');
-        }
-      });
-
-      // Handle size option clicks
-      resizeMenu.querySelectorAll('.resize-menu-option').forEach(option => {
-        option.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const newSize = option.dataset.size;
-
-          // Update card visual
-          card.className = `component-card size-${newSize}${component.refreshPaused ? ' paused' : ''}`;
-
-          // Update button label
-          resizeButton.innerHTML = `${getSizeIconSVG(newSize)}<span>${newSize}</span>`;
-
-          // Update menu active state
-          resizeMenu.querySelectorAll('.resize-menu-option').forEach(opt => {
-            opt.classList.remove('active');
-          });
-          option.classList.add('active');
-
-          // Close menu
-          resizeMenu.classList.remove('active');
-
-          // Save to storage
-          await updateCardSize(component.id, newSize);
-
-          // GA4: Track size changes
-          if (window.GA4 && window.GA4.sendEvent) {
-            window.GA4.sendEvent('card_size_changed', {
-              old_size: component.cardSize || '1x1',
-              new_size: newSize,
-              extension_version: chrome.runtime.getManifest().version
-            }, getEngagementTime());
-          }
-
-          // Update component object
-          component.cardSize = newSize;
-        });
-      });
-      
       grid.appendChild(card);
     });
 
@@ -3194,6 +3101,23 @@ function normalisedListFormat(component) {
   return window.ListFormat.normaliseListFormat(component && component.listFormat)
 }
 
+// A function, not a top-level const: the render IIFE above runs before a const down here would be initialised
+function cardSizes() {
+  return ['1x1', '2x1', '1x2', '2x2']
+}
+
+function normalisedCardSize(component) {
+  return cardSizes().includes(component && component.cardSize) ? component.cardSize : '1x1'
+}
+
+// 2×2 grid picture of a size (filled squares = the space the card takes). Decorative: the button's text names it.
+function cardSizeIcon(size) {
+  const filled = { '1x1': [0], '2x1': [0, 1], '1x2': [0, 2], '2x2': [0, 1, 2, 3] }[size]
+  const squares = [[1, 1], [11, 1], [1, 11], [11, 11]].map(([x, y], i) =>
+    `<rect x="${x}" y="${y}" width="8" height="8" rx="1" fill="${filled.includes(i) ? '#667eea' : '#e0e0e0'}" stroke="${filled.includes(i) ? '#5a6fd8' : '#b0b0b0'}" stroke-width="0.5"/>`)
+  return `<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">${squares.join('')}</svg>`
+}
+
 function cardStatusText(component, relativeTime) {
   return component.lastOutcome === 'failed'
     ? `Last attempt failed ${component.lastErrorAt ? formatRelativeTime(component.lastErrorAt) : relativeTime}`
@@ -3223,7 +3147,7 @@ function finishCardContent(card, component) {
   if (listable) window.ListFormat.applyListFormat(contentDiv, component.listFormat)
   const hint = card.querySelector('.card-menu-hint')
   if (hint) hint.hidden = listable
-  card.querySelectorAll('.card-menu-seg [role="radio"]').forEach(b => { b.disabled = !listable })
+  card.querySelectorAll('.card-menu-seg-format [role="radio"]').forEach(b => { b.disabled = !listable })
 }
 
 // Read-then-spread write (CLAUDE.md: never a partial write). 'off' removes the field so
@@ -3298,8 +3222,9 @@ function wireCardMenu(card, component) {
     menu.style.top = `${Math.max(8, top)}px`
     menu.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`
     btn.setAttribute('aria-expanded', 'true')
-    const checked = menu.querySelector('[role="radio"][aria-checked="true"]')
-    if (checked && !checked.disabled) checked.focus()
+    // First usable selected choice: List format, or Card size when the card has no list
+    const checked = menu.querySelector('[role="radio"][aria-checked="true"]:not(:disabled)')
+    if (checked) checked.focus()
   })
   menu.addEventListener('click', (e) => e.stopPropagation())
 
@@ -3308,28 +3233,66 @@ function wireCardMenu(card, component) {
     if (!menu.hidden && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) closeAllCardMenus()
   })
 
-  // Radiogroup keyboard: arrows move + select (roving tabindex keeps one tab stop)
-  menu.querySelector('.card-menu-seg').addEventListener('keydown', (e) => {
+  const formatGroup = menu.querySelector('.card-menu-seg-format')
+  const sizeGroup = menu.querySelector('.card-menu-seg-size')
+
+  const setTabStop = (group, stop) => group.querySelectorAll('[role="radio"]').forEach(b => { b.tabIndex = b === stop ? 0 : -1 })
+  const markChecked = (group, choice) => {
+    group.querySelectorAll('[role="radio"]').forEach(b => b.setAttribute('aria-checked', String(b === choice)))
+    setTabStop(group, choice)
+  }
+
+  // Radiogroup keyboard, each group on its own (one tab stop each). List format: arrows move + select.
+  // Card size: arrows only move (#250), because selecting reshapes the card and closes the menu; Enter / Space picks.
+  const wireArrows =(group, selectOnMove) => group.addEventListener('keydown', (e) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
     if (!step) return
-    const radios = [...menu.querySelectorAll('[role="radio"]')]
+    const radios = [...group.querySelectorAll('[role="radio"]')]
     const next = radios[(radios.indexOf(document.activeElement) + step + radios.length) % radios.length]
     if (!next) return
     e.preventDefault()
+    setTabStop(group, next) // the tab stop follows focus, so Tab / Shift+Tab leave the row from here
     next.focus()
-    next.click()
+    if (selectOnMove) next.click()
+  })
+  wireArrows(formatGroup, true)
+  wireArrows(sizeGroup, false)
+
+  // Left the size row without picking: its tab stop goes back to the selected size
+  sizeGroup.addEventListener('focusout', (e) => {
+    if (!sizeGroup.contains(e.relatedTarget)) setTabStop(sizeGroup, sizeGroup.querySelector('[aria-checked="true"]'))
   })
 
-  menu.querySelector('.card-menu-seg').addEventListener('click', async (e) => {
+  sizeGroup.addEventListener('click', async (e) => {
+    const choice = e.target.closest('[data-size]')
+    if (!choice) return
+    const oldSize = component.cardSize || '1x1'
+    const newSize = choice.dataset.size
+    component.cardSize = newSize
+    card.classList.remove(...cardSizes().map(s => `size-${s}`))
+    card.classList.add(`size-${newSize}`)
+    markChecked(sizeGroup, choice)
+    // The card changes shape under a fixed-position menu, so close it. e.detail is 0 for a keyboard pick:
+    // only then scroll to the moved card; a mouse pick leaves the page where it is.
+    closeAllCardMenus()
+    btn.focus({ preventScroll: e.detail > 0 })
+    await updateCardSize(component.id, newSize)
+    if (window.GA4 && window.GA4.sendEvent) {
+      window.GA4.sendEvent('card_size_changed', {
+        old_size: oldSize,
+        new_size: newSize,
+        extension_version: chrome.runtime.getManifest().version
+      }, getEngagementTime())
+    }
+  })
+
+  formatGroup.addEventListener('click', async (e) => {
     const choice = e.target.closest('[data-format]')
     if (!choice) return
     const format = window.ListFormat.normaliseListFormat(choice.dataset.format)
     if (format === normalisedListFormat(component)) return
     component.listFormat = format === 'off' ? undefined : format
-    menu.querySelectorAll('[role="radio"]').forEach(b => {
-      b.setAttribute('aria-checked', String(b === choice))
-      b.tabIndex = b === choice ? 0 : -1
-    })
+    markChecked(formatGroup, choice)
     // Re-derive from the stored capture every time, never from the previously formatted DOM
     const contentDiv = card.querySelector('.component-content')
     if (component.html_cache && contentDiv) {
