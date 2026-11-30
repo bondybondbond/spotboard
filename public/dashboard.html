@@ -2504,7 +2504,15 @@
       box-shadow: inset 0 0 0 1px var(--sel-ring), 0 2px 8px var(--pill-active-glow);
     }
     /* #252: own focus ring; the browser default looked the same as the selected outline */
-    .sb-tab:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+    .sb-tab:focus-visible,
+    .sb-tab:has(> .sb-tab-main:focus-visible) { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+    /* #254: the select button inside a tab pill adds no box of its own; the pill draws everything, including the ring above */
+    .sb-tab-main { all: unset; display: flex; align-items: center; gap: 7px; }
+    /* it still answers a click anywhere on the pill, as when the pill was the button: an invisible layer over the pill,
+       under the name, count and dots */
+    div.sb-tab { position: relative; }
+    .sb-tab-main::before { content: ''; position: absolute; inset: -1.5px; border-radius: 99px; }
+    .sb-tab-label, .sb-tab-count, .sb-tab-kebab { position: relative; }
     .sb-tab:not(.active):hover { background: var(--pill-inactive-hover); }
     .sb-tab-count {
       font-size: 13px;
@@ -2538,6 +2546,11 @@
     .sb-tab:hover .sb-tab-kebab,
     .sb-tab.active .sb-tab-kebab { opacity: 0.6; }   /* #22: opacity-of-currentColor themes itself. #240: 0.45 was 2.46:1 light / 2.60 dark on the only route to Rename/Delete board; 0.6 = ~3.5:1 both */
     .sb-tab .sb-tab-kebab:hover { opacity: 0.75; }   /* #240: was `.sb-tab-kebab:hover`, which lost to `.sb-tab:hover .sb-tab-kebab` on specificity, so the dots never brightened under the pointer */
+    /* #254: keyboard focus shows the dots the way the pointer does; on the dots themselves, a ring. On the gold selected
+       tab the ring takes the tab's text colour: the dark theme's accent is about 1.6:1 on that gold. */
+    .sb-tab:has(> .sb-tab-main:focus-visible) .sb-tab-kebab { opacity: 0.6; }
+    .sb-tab .sb-tab-kebab:focus-visible { opacity: 1; outline: 2px solid var(--accent-strong); outline-offset: 1px; border-radius: 4px; }
+    .sb-tab.active .sb-tab-kebab:focus-visible { outline-color: currentColor; }
     .sb-tab-add {
       padding: 7px 14px;
       border-radius: 99px;

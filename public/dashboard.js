@@ -801,12 +801,21 @@ function renderTabTray(boards, components) {
 }
 
 function createTabBtn(id, emoji, name, count, isActive, hasKebab) {
-  const btn = document.createElement('button');
+  // #254: a tab with options is a pill holding two sibling buttons (select, ⋯): a button may not contain a button
+  const btn = document.createElement(hasKebab ? 'div' : 'button');
   btn.className = 'sb-tab' + (isActive ? ' active' : '');
   btn.dataset.boardId = id;
 
+  let main = btn;
+  if (hasKebab) {
+    main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'sb-tab-main';
+    btn.appendChild(main);
+  }
+
   const emojiNode = document.createTextNode(emoji + ' ');
-  btn.appendChild(emojiNode);
+  main.appendChild(emojiNode);
 
   const label = document.createElement('span');
   label.className = 'sb-tab-label';
@@ -814,17 +823,20 @@ function createTabBtn(id, emoji, name, count, isActive, hasKebab) {
   if (hasKebab) {
     label.addEventListener('dblclick', e => { e.stopPropagation(); startBoardRenameLabel(label, id); });
   }
-  btn.appendChild(label);
+  main.appendChild(label);
 
   const badge = document.createElement('span');
   badge.className = 'sb-tab-count';
   badge.textContent = count;
-  btn.appendChild(badge);
+  main.appendChild(badge);
 
   if (hasKebab) {
     const kebab = document.createElement('button');
+    kebab.type = 'button';
     kebab.className = 'sb-tab-kebab';
     kebab.title = 'Board options';
+    kebab.setAttribute('aria-label', 'Options for ' + name);
+    kebab.setAttribute('aria-expanded', 'false');
     kebab.textContent = '⋯';
     kebab.addEventListener('click', e => { e.stopPropagation(); showBoardMenu(e, id); });
     btn.appendChild(kebab);
@@ -1172,88 +1184,143 @@ async function addBoard() {
   }
 }
 
-function showEmojiPicker(e, boardId) {
-  document.querySelectorAll('.sb-emoji-picker').forEach(p => p.remove());
+// #254: the two board popups (⋯ menu, emoji picker) sit at the end of <body>, so keyboard users are moved into them
+// and back. At most one is open; closing removes every listener it added.
+let closeBoardPopup = () => {};
+
+function focusBoardControl(boardId, selector = '.sb-tab-kebab') {
+  const tab = document.querySelector(`#tab-tray-inner .sb-tab[data-board-id="${boardId}"]`);
+  if (tab) (tab.querySelector(selector) || tab).focus({ preventScroll: true });
+}
+
+// Enter / Space on a button fire a click with detail 0. A keyboard context menu is one that is not a right click,
+// a Ctrl+click (macOS) or a touch / pen long press. (Chrome reports pointerType "mouse" for the keyboard one.)
+const openedByKeyboard = e => e.type === 'contextmenu'
+  ? e.button !== 2 && !e.ctrlKey && !['touch', 'pen'].includes(e.pointerType)
+  : e.detail === 0;
+
+// One press, one action: focus moves while the key is still down (menu, picker, rename field, back to the tab), so the
+// auto-repeat of a held Enter must do nothing on any board control. Capture phase: it runs before their own handlers.
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && ev.repeat && ev.target.closest?.('#tab-tray-inner, .sb-board-menu:not(.sb-view-dropdown), .sb-emoji-picker')) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+}, true);
+
+function openBoardPopup(popup, boardId, { byKeyboard, returnTo, closeOnInnerClick }) {
+  closeBoardPopup();
+  const tab = document.querySelector(`#tab-tray-inner .sb-tab[data-board-id="${boardId}"]`);
+  if (!tab) return;
+  const kebab = tab.querySelector('.sb-tab-kebab');
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const close = () => {
+    const hadFocus = popup.contains(document.activeElement);
+    listeners.abort();
+    popup.remove();
+    kebab.setAttribute('aria-expanded', 'false');
+    if (hadFocus) focusBoardControl(boardId, returnTo);
+  };
+  closeBoardPopup = close;
+
+  // Position below the parent tab (not just the kebab) for consistent left-alignment
+  const rect = tab.getBoundingClientRect();
+  popup.style.top = (rect.bottom + 4) + 'px';
+  popup.style.left = rect.left + 'px';
+  document.body.appendChild(popup);
+  kebab.setAttribute('aria-expanded', 'true');
+
+  // Close on any scroll — prevents the popup drifting when tab tray is scrolled horizontally
+  document.getElementById('tab-tray-inner')?.addEventListener('scroll', close, { signal });
+  document.addEventListener('scroll', close, { capture: true, signal });
+
+  document.addEventListener('keydown', ev => {
+    const inside = popup.contains(ev.target);
+    if (ev.key === 'Escape') { ev.preventDefault(); close(); }
+    // Tab off either end: close and hand focus back first, so the browser carries on from the tab
+    else if (ev.key === 'Tab' && inside && ev.target === (ev.shiftKey ? popup.firstElementChild : popup.lastElementChild)) close();
+  }, { signal });
+
+  setTimeout(() => {
+    document.addEventListener('click', ev => { if (closeOnInnerClick || !popup.contains(ev.target)) close(); }, { signal });
+  }, 0);
+
+  if (byKeyboard) popup.firstElementChild.focus({ preventScroll: true });
+}
+
+function showEmojiPicker(boardId, { byKeyboard, returnTo }) {
   const picker = document.createElement('div');
   picker.className = 'sb-emoji-picker';
 
   EMOJI_PICKER_LIST.forEach(em => {
     const btn = document.createElement('button');
     btn.textContent = em;
-    btn.addEventListener('click', async () => {
-      picker.remove();
+    btn.addEventListener('click', async ev => {
+      const pickedByKeyboard = openedByKeyboard(ev);
+      btn.blur(); // so closing does not focus a tab that is about to be rebuilt
+      closeBoardPopup();
       const boards = await loadBoards();
       const board = boards.find(b => b.id === boardId);
       if (board) { board.emoji = em; await saveBoards(boards); renderTabTray(boards, allComponents); }
+      if (pickedByKeyboard) focusBoardControl(boardId, returnTo);
     });
     picker.appendChild(btn);
   });
 
-  const tab = document.querySelector(`#tab-tray-inner .sb-tab[data-board-id="${boardId}"]`);
-  const rect = (tab || e.currentTarget).getBoundingClientRect();
   picker.style.position = 'fixed';
-  picker.style.top = (rect.bottom + 4) + 'px';
-  picker.style.left = rect.left + 'px';
-  document.body.appendChild(picker);
-
-  const closeOnScroll = () => picker.remove();
-  const tabTrayInner = document.getElementById('tab-tray-inner');
-  if (tabTrayInner) tabTrayInner.addEventListener('scroll', closeOnScroll, { once: true });
-  document.addEventListener('scroll', closeOnScroll, { once: true, capture: true });
-
-  const closeOnKey = e => { if (e.key === 'Escape') { picker.remove(); document.removeEventListener('keydown', closeOnKey); } };
-  document.addEventListener('keydown', closeOnKey);
-
-  setTimeout(() => {
-    document.addEventListener('click', ev => { if (!picker.contains(ev.target)) picker.remove(); }, { once: true });
-  }, 0);
+  openBoardPopup(picker, boardId, { byKeyboard, returnTo });
 }
 
 function showBoardMenu(e, boardId) {
+  closeBoardPopup();
   document.querySelectorAll('.sb-board-menu').forEach(m => m.remove());
   const menu = document.createElement('div');
   menu.className = 'sb-board-menu';
+  // where focus goes back to: the tab itself if a keyboard context menu opened this from it, otherwise the ⋯
+  const returnTo = e.target.closest?.('.sb-tab-main') ? '.sb-tab-main' : '.sb-tab-kebab';
 
-  const emojiBtn = document.createElement('button');
-  emojiBtn.textContent = '😀 Change emoji';
-  emojiBtn.addEventListener('click', () => { menu.remove(); showEmojiPicker(e, boardId); });
-  menu.appendChild(emojiBtn);
+  const addItem = (text, onPick) => {
+    const btn = document.createElement('button');
+    btn.textContent = text;
+    btn.addEventListener('click', ev => {
+      const byKeyboard = openedByKeyboard(ev);
+      btn.blur();
+      closeBoardPopup();
+      onPick(byKeyboard);
+    });
+    menu.appendChild(btn);
+    return btn;
+  };
 
-  const renameBtn = document.createElement('button');
-  renameBtn.textContent = '✏️ Rename';
-  renameBtn.addEventListener('click', () => { menu.remove(); startBoardRenameById(boardId); });
-  menu.appendChild(renameBtn);
-
-  const deleteBtn = document.createElement('button');
+  addItem('😀 Change emoji', byKeyboard => showEmojiPicker(boardId, { byKeyboard, returnTo }));
+  addItem('✏️ Rename', byKeyboard => startBoardRenameById(boardId, byKeyboard));
+  const deleteBtn = addItem('🗑 Delete board', async byKeyboard => {
+    const deleted = await deleteBoard(boardId);
+    if (byKeyboard) focusBoardControl(deleted ? 'all' : boardId, returnTo);
+  });
   deleteBtn.className = 'sb-danger';
-  deleteBtn.textContent = '🗑 Delete board';
-  deleteBtn.addEventListener('click', () => { menu.remove(); deleteBoard(boardId); });
-  menu.appendChild(deleteBtn);
+  // #254: act when Enter is released. Acting on the press opens the confirm dialog while the key is still down,
+  // and the auto-repeat goes to that native dialog, where it would answer OK.
+  let enterPressed = false;
+  deleteBtn.addEventListener('keydown', ev => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    enterPressed = true;
+  });
+  deleteBtn.addEventListener('keyup', ev => {
+    if (ev.key === 'Enter' && enterPressed) { enterPressed = false; deleteBtn.click(); }
+  });
 
-  // Position below the parent tab (not just the kebab) for consistent left-alignment
-  const tab = e.currentTarget.closest('.sb-tab') || e.currentTarget;
-  const rect = tab.getBoundingClientRect();
-  menu.style.top = (rect.bottom + 4) + 'px';
-  menu.style.left = rect.left + 'px';
-  document.body.appendChild(menu);
-
-  // Close on any scroll — prevents menu drifting when tab tray is scrolled horizontally
-  const closeOnScroll = () => menu.remove();
-  const tabTrayInner = document.getElementById('tab-tray-inner');
-  if (tabTrayInner) tabTrayInner.addEventListener('scroll', closeOnScroll, { once: true });
-  document.addEventListener('scroll', closeOnScroll, { once: true, capture: true });
-
-  setTimeout(() => {
-    document.addEventListener('click', () => menu.remove(), { once: true });
-  }, 0);
+  openBoardPopup(menu, boardId, { byKeyboard: openedByKeyboard(e), returnTo, closeOnInnerClick: true });
 }
 
-function startBoardRenameById(boardId) {
+function startBoardRenameById(boardId, byKeyboard) {
   const label = document.querySelector(`#tab-tray-inner .sb-tab[data-board-id="${boardId}"] .sb-tab-label`);
-  if (label) startBoardRenameLabel(label, boardId);
+  if (label) startBoardRenameLabel(label, boardId, byKeyboard);
 }
 
-function startBoardRenameLabel(label, boardId) {
+function startBoardRenameLabel(label, boardId, byKeyboard) {
   label.setAttribute('contenteditable', 'true');
   label.focus();
   const range = document.createRange();
@@ -1268,9 +1335,15 @@ function startBoardRenameLabel(label, boardId) {
     const boards = await loadBoards();
     const board = boards.find(b => b.id === boardId);
     if (board) { board.name = newName; await saveBoards(boards); }
+    label.closest('.sb-tab')?.querySelector('.sb-tab-kebab')?.setAttribute('aria-label', 'Options for ' + newName);
   };
   label.onblur = save;
-  label.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); label.blur(); } };
+  label.onkeydown = ev => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    label.blur();
+    if (byKeyboard) focusBoardControl(boardId); // #254: not the page body
+  };
 }
 
 async function deleteBoard(boardId) {
@@ -1305,6 +1378,7 @@ async function deleteBoard(boardId) {
   if (window.GA4 && window.GA4.sendEvent) {
     window.GA4.sendEvent('board_deleted', { board_count: Math.min(updated.length, 10) });
   }
+  return true;
 }
 
 // ⏱️ ENGAGEMENT TIME TRACKING: Initialize timer variables (MUST be before async IIFE)
