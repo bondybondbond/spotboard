@@ -2322,6 +2322,9 @@
       transition: transform 0.2s, box-shadow 0.2s;
     }
 
+    /* #253: while the button shows, leave room under the last row so it never covers a card's back-to-top arrow (JS shows it with an inline display:flex) */
+    body:has(#feedback-bubble[style*="flex"]) { padding-bottom: 96px; }
+
     #feedback-bubble svg {
       width: 28px;
       height: 28px;
