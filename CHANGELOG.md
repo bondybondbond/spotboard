@@ -1,6 +1,6 @@
 # SpotBoard Changelog
 
-## [1.4.7] - Unreleased
+## [1.4.7] - 2026-12-08
 
 ### Fixed
 
